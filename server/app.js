@@ -1,26 +1,29 @@
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
-import { getDb, closeDb, query, execute } from './db.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+dotenv.config({ path: path.join(__dirname, '.env') });
+dotenv.config({ path: path.join(__dirname, '..', '.env') });
+
+import { getDb, closeDb, query, execute } from './db.js';
 import authRoutes from './routes/authRoutes.js';
 
 const app = express();
 
-let appDir = process.cwd();
-if (typeof __dirname !== 'undefined') {
-    appDir = __dirname;
-} else if (import.meta && import.meta.url) {
-    appDir = path.dirname(fileURLToPath(import.meta.url));
-}
+app.use(cors({
+    origin: process.env.CLIENT_URL || true,
+    credentials: true
+}));
 
-dotenv.config({
-    path: path.join(appDir, '.env'),
-});
-
-app.use(cors());
 app.use(express.json());
+app.use(cookieParser());
+
 app.use('/api/auth', authRoutes);
 
 app.get('/', (req, res) => {
