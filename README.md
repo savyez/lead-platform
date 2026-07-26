@@ -1,6 +1,59 @@
 # LeadPulse CRM — Full-Stack Lead Management & Lifecycle Platform
 
-LeadPulse is a full-stack Lead Management platform built with **Node.js/Express**, **PostgreSQL**, and **React (Vite)**. It provides public lead capture, role-based access control (RBAC), sales pipeline Kanban & sortable table views, automatic activity tracking, and Jest/Supertest integration test coverage.
+LeadPulse is a production-ready, full-stack Lead Management platform built with **Node.js/Express**, **PostgreSQL**, and **React (Vite)**. It features public lead capture, role-based access control (RBAC), sales pipeline Kanban & sortable data table views, automated audit activity logs, interactive Swagger API documentation, and comprehensive Jest/Supertest integration test coverage.
+
+---
+
+## Interactive Swagger API Documentation
+
+When the backend server is running, explore and test all API endpoints interactively via Swagger UI:
+
+- **Local Swagger UI**: [http://localhost:3000/api-docs](http://localhost:3000/api-docs) (or [http://localhost:3000/docs](http://localhost:3000/docs))
+- **Production Swagger UI**: `https://<your-render-app>.onrender.com/api-docs`
+
+---
+
+## End-to-End Application Workflow
+
+```
+[ Public Capture ] ---> [ Lead Created (Status: new) ]
+                                |
+[ User Register/Login ] -------> [ Sales Pipeline View (Kanban / Table) ]
+                                |
+[ Admin Promotion ] -----------> [ User Management & Role Audit ]
+                                |
+[ Lead Detail View ] ----------> [ Stage Stepper / Notes / Automatic Activity Log ]
+```
+
+### 1. Public Lead Capture (Unauthenticated)
+- **UI Route**: `/leads/capture` ([PublicCapture.jsx](file:///D:/lead-platform/client/src/pages/PublicCapture.jsx))
+- **API Endpoint**: `POST /api/leads/capture`
+- **Behavior**: Unauthenticated users or public web forms submit lead details (`name`, `contact_info`). Creates a lead with default status `'new'` and unassigned state.
+
+### 2. Authentication & Session Management
+- **UI Routes**: `/register` ([Register.jsx](file:///D:/lead-platform/client/src/pages/Register.jsx)) & `/login` ([Login.jsx](file:///D:/lead-platform/client/src/pages/Login.jsx))
+- **API Endpoints**: `POST /api/auth/register` & `POST /api/auth/login`
+- **Behavior**: Users register publicly with default `'member'` role. Login sets HTTP-only `accessToken` and `refreshToken` cookies, or accepts Bearer headers. Protected via [AuthContext.jsx](file:///D:/lead-platform/client/src/context/AuthContext.jsx) and [apiClient.js](file:///D:/lead-platform/client/src/api/apiClient.js) request/response interceptors.
+
+### 3. Admin User Role Management & Audit
+- **UI Route**: `/admin/users` ([UserManagement.jsx](file:///D:/lead-platform/client/src/pages/UserManagement.jsx))
+- **Protection**: Wrapped in `<AdminRoute>` ([AdminRoute.jsx](file:///D:/lead-platform/client/src/components/AdminRoute.jsx))
+- **API Endpoints**: `GET /api/users` & `PATCH /api/users/:id/role`
+- **Behavior**: Admins can promote/demote user roles between `'admin'` and `'member'`. The API returns the updated user alongside `updated_by` admin audit details.
+
+### 4. Sales Team Pipeline View (Kanban & Table)
+- **UI Route**: `/leads` ([LeadDashboard.jsx](file:///D:/lead-platform/client/src/pages/LeadDashboard.jsx))
+- **Protection**: Wrapped in `<ProtectedRoute>` ([ProtectedRoute.jsx](file:///D:/lead-platform/client/src/components/ProtectedRoute.jsx))
+- **API Endpoint**: `GET /api/leads`
+- **Behavior**:
+  - **Kanban Board**: 4 pipeline columns (`New`, `Contacted`, `Qualified`, `Closed`) with stage card counts and quick stage transition selectors.
+  - **Sortable Data Table**: Tabular layout with interactive column header sorting (`name`, `status`, `assigned_to_name`, `created_at`).
+  - **Controls**: Filter by stage, assignment (`unassigned`, `Assigned to Me`, specific user), search query, page limit (`10`, `25`, `50`), and page stepper (`Prev`, `Next`).
+
+### 5. Single Lead Detail, Notes & Automatic Activity Log
+- **UI Route**: `/leads/:id` ([LeadDetail.jsx](file:///D:/lead-platform/client/src/pages/LeadDetail.jsx))
+- **API Endpoints**: `GET /api/leads/:id`, `PATCH /api/leads/:id/status`, `PATCH /api/leads/:id/assign`, `POST /api/leads/:id/notes`, `GET /api/leads/:id/activity`
+- **Behavior**: Single `GET` request retrieves lead data joined with author-attributed **Notes** and audit **Activity History**. Updating status or reassigning automatically triggers a background entry in the `activity_log` table.
 
 ---
 
@@ -26,7 +79,7 @@ LeadPulse is a full-stack Lead Management platform built with **Node.js/Express*
 
 ### 2. Backend Hosting (Render / Railway Web Service)
 1. **Deploy to Render**:
-   - Create a **New Web Service** on [Render.com](https://render.com) pointing to your repository.
+   - Create a **New Web Service** on [Render.com](https://render.com) pointing to your repository using [`render.yaml`](file:///D:/lead-platform/render.yaml) or manual settings.
    - Set **Root Directory**: `server`
    - Set **Build Command**: `npm install`
    - Set **Start Command**: `npm start` (`node server.js`)
@@ -34,7 +87,7 @@ LeadPulse is a full-stack Lead Management platform built with **Node.js/Express*
    | Variable | Example Value | Description |
    | :--- | :--- | :--- |
    | `NODE_ENV` | `production` | Enables production cookie & SSL settings |
-   | `PORT` | `10000` | Port assigned by host |
+   | `PORT` | `3000` / `10000` | Port assigned by host |
    | `DB_HOST` | `ep-xyz.neon.tech` | PostgreSQL host from Neon/Supabase |
    | `DB_PORT` | `5432` | PostgreSQL port |
    | `DB_USER` | `neondb_owner` | Database user |
@@ -257,9 +310,9 @@ LeadPulse is a full-stack Lead Management platform built with **Node.js/Express*
 
 ---
 
-## Local Development & Testing
+## Local Development & Integration Testing
 
-### 1. Start Server
+### 1. Start Express Server
 ```bash
 cd server
 npm install
