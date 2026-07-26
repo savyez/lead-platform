@@ -13,6 +13,8 @@ dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
 import { getDb, closeDb, query, execute } from './db.js';
 import authRoutes from './routes/authRoutes.js';
+import userRoutes from './routes/userRoutes.js';
+import leadRoutes from './routes/leadRoutes.js';
 
 const app = express();
 
@@ -25,6 +27,8 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/leads', leadRoutes);
 
 app.get('/', (req, res) => {
     res.status(200).json({ 

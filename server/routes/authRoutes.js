@@ -2,7 +2,7 @@ import express from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { createUser, findUserByEmail, findUserById } from '../db.js';
-import { authenticateToken, requireRole } from '../middleware/authMiddleware.js';
+import { isAuthenticated } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -41,28 +41,23 @@ function signTokens(user) {
     return { accessToken, refreshToken };
 }
 
-// POST /api/auth/register — admin-only, password hashed before storage
-router.post('/register', authenticateToken, requireRole('admin'), async (req, res) => {
+
+// POST /api/auth/register — public registration, default role assigned
+router.post('/register', async (req, res) => {
     try {
-        const { name, email, password, role } = req.body;
+        const { name, email, password } = req.body;
         if (!name || !email || !password) {
             return res.status(400).json({
                 status: 'error',
                 message: 'Name, email or password is missing'
             });
         }
-        if (role && !['admin', 'member'].includes(role)) {
-            return res.status(400).json({
-                status: 'error',
-                message: "role must be 'admin' or 'member'"
-            });
-        }
 
-        const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
-        const user = await createUser(name, email, passwordHash, role || 'member');
+        const user = await createUser(name.toLowerCase(), email.toLowerCase(), password);
 
         res.status(201).json({
             status: 'success',
+            message: 'User registered successfully',
             data: { user }
         });
     } catch (err) {
@@ -78,6 +73,7 @@ router.post('/register', authenticateToken, requireRole('admin'), async (req, re
         });
     }
 });
+
 
 // POST /api/auth/login — cookie-only token delivery (not duplicated in the JSON body)
 router.post('/login', async (req, res) => {
@@ -181,7 +177,7 @@ router.post('/logout', (req, res) => {
 });
 
 // GET /api/auth/me
-router.get('/me', authenticateToken, async (req, res) => {
+router.get('/me', isAuthenticated, async (req, res) => {
     try {
         // findUserById must exclude password_hash at the query level
         // e.g. SELECT id, name, email, role, created_at FROM users WHERE id = $1
