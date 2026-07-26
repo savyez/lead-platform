@@ -2,7 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
-import { Search, Filter, Plus, ChevronLeft, ChevronRight, Eye, UserCheck, Building2 } from 'lucide-react';
+import { 
+    Search, Filter, Plus, ChevronLeft, ChevronRight, Eye, UserCheck, Building2, 
+    LayoutGrid, Table, ArrowUpDown, ArrowUp, ArrowDown, ChevronRight as ChevronRightIcon 
+} from 'lucide-react';
 
 export default function LeadDashboard() {
     const { user } = useAuth();
@@ -14,6 +17,13 @@ export default function LeadDashboard() {
     const [usersList, setUsersList] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+
+    // View mode: 'table' or 'kanban'
+    const [viewMode, setViewMode] = useState('kanban');
+
+    // Sorting state for Data Table
+    const [sortField, setSortField] = useState('created_at');
+    const [sortDirection, setSortDirection] = useState('desc');
 
     // Modal state for internal lead creation
     const [showModal, setShowModal] = useState(false);
@@ -89,33 +99,103 @@ export default function LeadDashboard() {
         }
     };
 
-    const getStatusBadge = (status) => {
-        const cls = `badge badge-${status}`;
-        return <span className={cls}>{status}</span>;
+    const handleQuickStatusChange = async (leadId, targetStatus) => {
+        try {
+            await api.updateLeadStatus(leadId, targetStatus);
+            fetchLeads();
+        } catch (err) {
+            alert(err.message || 'Failed to update lead stage');
+        }
     };
 
+    // Sorting logic for client-side column header sorting
+    const handleSort = (field) => {
+        if (sortField === field) {
+            setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+        } else {
+            setSortField(field);
+            setSortDirection('asc');
+        }
+    };
+
+    const sortedLeads = [...leads].sort((a, b) => {
+        let aVal = a[sortField] || '';
+        let bVal = b[sortField] || '';
+
+        if (typeof aVal === 'string') aVal = aVal.toLowerCase();
+        if (typeof bVal === 'string') bVal = bVal.toLowerCase();
+
+        if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
+        if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
+        return 0;
+    });
+
+    const getSortIcon = (field) => {
+        if (sortField !== field) return <ArrowUpDown size={14} style={{ opacity: 0.4 }} />;
+        return sortDirection === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />;
+    };
+
+    const getStatusBadge = (status) => {
+        return <span className={`badge badge-${status}`}>{status}</span>;
+    };
+
+    const stages = [
+        { id: 'new', label: 'New Leads', color: 'var(--status-new-color)' },
+        { id: 'contacted', label: 'Contacted', color: 'var(--status-contacted-color)' },
+        { id: 'qualified', label: 'Qualified', color: 'var(--status-qualified-color)' },
+        { id: 'closed', label: 'Closed / Won', color: 'var(--status-closed-color)' }
+    ];
+
     return (
-        <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '2rem 1.5rem' }}>
+        <div style={{ maxWidth: '1300px', margin: '0 auto', padding: '2rem 1.5rem' }}>
+            {/* Title & Top Action Bar */}
             <div style={{
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                marginBottom: '2rem',
+                marginBottom: '1.75rem',
                 flexWrap: 'wrap',
                 gap: '1rem'
             }}>
                 <div>
-                    <h1 style={{ fontSize: '2rem', fontWeight: 700 }}>Lead Management</h1>
+                    <h1 style={{ fontSize: '2rem', fontWeight: 700 }}>Sales Pipeline Board</h1>
                     <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                        Track, assign, and manage pipeline leads across stages
+                        Manage sales stages, sort records, and track pipeline metrics
                     </p>
                 </div>
-                <button className="btn btn-primary" onClick={() => setShowModal(true)}>
-                    <Plus size={18} /> New Lead
-                </button>
+                
+                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                    {/* View Switcher Toggle */}
+                    <div style={{
+                        display: 'flex',
+                        background: 'rgba(15, 23, 42, 0.6)',
+                        padding: '0.25rem',
+                        borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--glass-border)'
+                    }}>
+                        <button
+                            className={`btn btn-sm ${viewMode === 'kanban' ? 'btn-primary' : 'btn-secondary'}`}
+                            onClick={() => setViewMode('kanban')}
+                            style={{ padding: '0.35rem 0.75rem' }}
+                        >
+                            <LayoutGrid size={16} /> Kanban
+                        </button>
+                        <button
+                            className={`btn btn-sm ${viewMode === 'table' ? 'btn-primary' : 'btn-secondary'}`}
+                            onClick={() => setViewMode('table')}
+                            style={{ padding: '0.35rem 0.75rem' }}
+                        >
+                            <Table size={16} /> Table
+                        </button>
+                    </div>
+
+                    <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+                        <Plus size={18} /> New Lead
+                    </button>
+                </div>
             </div>
 
-            {/* Filters Header Bar */}
+            {/* Filter & Search Header Controls */}
             <div className="glass-card" style={{ marginBottom: '1.5rem', padding: '1.25rem' }}>
                 <form onSubmit={handleSearch} style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
                     <div style={{ flex: '1 1 240px', position: 'relative' }}>
@@ -123,14 +203,14 @@ export default function LeadDashboard() {
                             type="text"
                             className="form-input"
                             style={{ width: '100%', paddingLeft: '2.5rem' }}
-                            placeholder="Search by name or contact info..."
+                            placeholder="Search lead name or contact..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
                         <Search size={18} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                     </div>
 
-                    <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
                         <select
                             className="form-select"
                             value={statusFilter}
@@ -139,8 +219,8 @@ export default function LeadDashboard() {
                                 setPagination(prev => ({ ...prev, page: 1 }));
                             }}
                         >
-                            <option value="">All Statuses</option>
-                            <option value="new">New</option>
+                            <option value="">All Pipeline Stages</option>
+                            <option value="new">New Stage</option>
                             <option value="contacted">Contacted</option>
                             <option value="qualified">Qualified</option>
                             <option value="closed">Closed</option>
@@ -154,12 +234,24 @@ export default function LeadDashboard() {
                                 setPagination(prev => ({ ...prev, page: 1 }));
                             }}
                         >
-                            <option value="">All Assignments</option>
+                            <option value="">All Assignees</option>
                             <option value="unassigned">Unassigned</option>
                             {user?.id && <option value={user.id}>Assigned to Me</option>}
                             {usersList.map(u => (
                                 <option key={u.id} value={u.id}>{u.name}</option>
                             ))}
+                        </select>
+
+                        <select
+                            className="form-select"
+                            value={pagination.limit}
+                            onChange={(e) => {
+                                setPagination(prev => ({ ...prev, limit: parseInt(e.target.value, 10), page: 1 }));
+                            }}
+                        >
+                            <option value={10}>10 per page</option>
+                            <option value={25}>25 per page</option>
+                            <option value={50}>50 per page</option>
                         </select>
 
                         <button type="submit" className="btn btn-secondary">
@@ -175,101 +267,222 @@ export default function LeadDashboard() {
                 </div>
             )}
 
-            {/* Leads Table */}
-            <div className="glass-card" style={{ padding: 0, overflow: 'hidden' }}>
-                <div className="table-container">
-                    <table className="custom-table">
-                        <thead>
-                            <tr>
-                                <th>Lead Name</th>
-                                <th>Contact Information</th>
-                                <th>Status</th>
-                                <th>Assigned User</th>
-                                <th>Created Date</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {loading ? (
-                                <tr>
-                                    <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>
-                                        Loading leads data...
-                                    </td>
-                                </tr>
-                            ) : leads.length === 0 ? (
-                                <tr>
-                                    <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>
-                                        No leads found matching your criteria.
-                                    </td>
-                                </tr>
-                            ) : (
-                                leads.map((lead) => (
-                                    <tr key={lead.id}>
-                                        <td style={{ fontWeight: 600 }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                                <Building2 size={16} color="var(--accent-secondary)" />
-                                                {lead.name}
+            {/* VIEW MODE 1: KANBAN BOARD */}
+            {viewMode === 'kanban' && (
+                <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                    gap: '1.25rem',
+                    alignItems: 'start'
+                }}>
+                    {stages.map(stage => {
+                        const stageLeads = sortedLeads.filter(l => l.status === stage.id);
+
+                        return (
+                            <div key={stage.id} className="glass-card" style={{ padding: '1rem', minHeight: '400px' }}>
+                                {/* Column Header */}
+                                <div style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    paddingBottom: '0.85rem',
+                                    marginBottom: '1rem',
+                                    borderBottom: `2px solid ${stage.color}`
+                                }}>
+                                    <span style={{ fontWeight: 700, fontSize: '0.95rem', color: stage.color }}>
+                                        {stage.label}
+                                    </span>
+                                    <span style={{
+                                        background: 'rgba(15, 23, 42, 0.6)',
+                                        padding: '0.15rem 0.6rem',
+                                        borderRadius: 'var(--radius-full)',
+                                        fontSize: '0.8rem',
+                                        fontWeight: 600
+                                    }}>
+                                        {stageLeads.length}
+                                    </span>
+                                </div>
+
+                                {/* Column Cards */}
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                                    {loading ? (
+                                        <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '2rem 0' }}>
+                                            Loading stage leads...
+                                        </p>
+                                    ) : stageLeads.length === 0 ? (
+                                        <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '2rem 0' }}>
+                                            No leads in {stage.label}
+                                        </p>
+                                    ) : (
+                                        stageLeads.map(lead => (
+                                            <div key={lead.id} style={{
+                                                background: 'rgba(15, 23, 42, 0.6)',
+                                                border: '1px solid var(--glass-border)',
+                                                borderRadius: 'var(--radius-md)',
+                                                padding: '1rem',
+                                                transition: 'var(--transition)'
+                                            }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
+                                                    <h3 style={{ fontSize: '0.95rem', fontWeight: 600 }}>{lead.name}</h3>
+                                                    <Link to={`/leads/${lead.id}`} title="View Details">
+                                                        <Eye size={16} color="var(--accent-secondary)" />
+                                                    </Link>
+                                                </div>
+
+                                                <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
+                                                    {lead.contact_info}
+                                                </p>
+
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem' }}>
+                                                    {lead.assigned_to_name ? (
+                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: 'var(--accent-primary)' }}>
+                                                            <UserCheck size={13} /> {lead.assigned_to_name}
+                                                        </span>
+                                                    ) : (
+                                                        <span style={{ color: 'var(--text-muted)' }}>Unassigned</span>
+                                                    )}
+
+                                                    {/* Quick Stage Transition Dropdown */}
+                                                    <select
+                                                        value={lead.status}
+                                                        onChange={(e) => handleQuickStatusChange(lead.id, e.target.value)}
+                                                        style={{
+                                                            background: 'rgba(30, 41, 59, 0.8)',
+                                                            border: '1px solid var(--glass-border)',
+                                                            color: 'var(--text-primary)',
+                                                            borderRadius: 'var(--radius-sm)',
+                                                            fontSize: '0.75rem',
+                                                            padding: '0.2rem 0.4rem'
+                                                        }}
+                                                    >
+                                                        <option value="new">New</option>
+                                                        <option value="contacted">Contacted</option>
+                                                        <option value="qualified">Qualified</option>
+                                                        <option value="closed">Closed</option>
+                                                    </select>
+                                                </div>
                                             </div>
-                                        </td>
-                                        <td style={{ color: 'var(--text-secondary)' }}>{lead.contact_info}</td>
-                                        <td>{getStatusBadge(lead.status)}</td>
-                                        <td>
-                                            {lead.assigned_to_name ? (
-                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.85rem' }}>
-                                                    <UserCheck size={14} color="var(--accent-primary)" />
-                                                    {lead.assigned_to_name}
-                                                </span>
-                                            ) : (
-                                                <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Unassigned</span>
-                                            )}
-                                        </td>
-                                        <td style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                                            {new Date(lead.created_at).toLocaleDateString()}
-                                        </td>
-                                        <td>
-                                            <Link to={`/leads/${lead.id}`} className="btn btn-secondary btn-sm">
-                                                <Eye size={14} /> View Details
-                                            </Link>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
+            {/* VIEW MODE 2: SORTABLE DATA TABLE */}
+            {viewMode === 'table' && (
+                <div className="glass-card" style={{ padding: 0, overflow: 'hidden' }}>
+                    <div className="table-container">
+                        <table className="custom-table">
+                            <thead>
+                                <tr>
+                                    <th onClick={() => handleSort('name')} style={{ cursor: 'pointer' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                            Lead Name {getSortIcon('name')}
+                                        </div>
+                                    </th>
+                                    <th>Contact Information</th>
+                                    <th onClick={() => handleSort('status')} style={{ cursor: 'pointer' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                            Status Stage {getSortIcon('status')}
+                                        </div>
+                                    </th>
+                                    <th onClick={() => handleSort('assigned_to_name')} style={{ cursor: 'pointer' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                            Assigned User {getSortIcon('assigned_to_name')}
+                                        </div>
+                                    </th>
+                                    <th onClick={() => handleSort('created_at')} style={{ cursor: 'pointer' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                            Created Date {getSortIcon('created_at')}
+                                        </div>
+                                    </th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {loading ? (
+                                    <tr>
+                                        <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>
+                                            Loading leads data...
                                         </td>
                                     </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                {/* Pagination Footer */}
-                {!loading && leads.length > 0 && (
-                    <div style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '1rem 1.5rem',
-                        background: 'rgba(15, 23, 42, 0.4)',
-                        borderTop: '1px solid var(--glass-border)'
-                    }}>
-                        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                            Showing {leads.length} of {pagination.total} leads (Page {pagination.page} of {pagination.totalPages})
-                        </span>
-                        <div style={{ display: 'flex', gap: '0.5rem' }}>
-                            <button
-                                className="btn btn-secondary btn-sm"
-                                disabled={pagination.page <= 1}
-                                onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
-                            >
-                                <ChevronLeft size={16} /> Prev
-                            </button>
-                            <button
-                                className="btn btn-secondary btn-sm"
-                                disabled={pagination.page >= pagination.totalPages}
-                                onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
-                            >
-                                Next <ChevronRight size={16} />
-                            </button>
-                        </div>
+                                ) : sortedLeads.length === 0 ? (
+                                    <tr>
+                                        <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>
+                                            No leads found matching your criteria.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    sortedLeads.map((lead) => (
+                                        <tr key={lead.id}>
+                                            <td style={{ fontWeight: 600 }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                    <Building2 size={16} color="var(--accent-secondary)" />
+                                                    {lead.name}
+                                                </div>
+                                            </td>
+                                            <td style={{ color: 'var(--text-secondary)' }}>{lead.contact_info}</td>
+                                            <td>{getStatusBadge(lead.status)}</td>
+                                            <td>
+                                                {lead.assigned_to_name ? (
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.85rem' }}>
+                                                        <UserCheck size={14} color="var(--accent-primary)" />
+                                                        {lead.assigned_to_name}
+                                                    </span>
+                                                ) : (
+                                                    <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Unassigned</span>
+                                                )}
+                                            </td>
+                                            <td style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                                                {new Date(lead.created_at).toLocaleDateString()}
+                                            </td>
+                                            <td>
+                                                <Link to={`/leads/${lead.id}`} className="btn btn-secondary btn-sm">
+                                                    <Eye size={14} /> View Details
+                                                </Link>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
                     </div>
-                )}
-            </div>
+                </div>
+            )}
+
+            {/* Pagination Controls */}
+            {!loading && leads.length > 0 && (
+                <div className="glass-card" style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginTop: '1.25rem',
+                    padding: '0.85rem 1.25rem'
+                }}>
+                    <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                        Showing <strong>{leads.length}</strong> of <strong>{pagination.total}</strong> total leads (Page {pagination.page} of {pagination.totalPages})
+                    </span>
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                        <button
+                            className="btn btn-secondary btn-sm"
+                            disabled={pagination.page <= 1}
+                            onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
+                        >
+                            <ChevronLeft size={16} /> Prev
+                        </button>
+                        <button
+                            className="btn btn-secondary btn-sm"
+                            disabled={pagination.page >= pagination.totalPages}
+                            onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
+                        >
+                            Next <ChevronRightIcon size={16} />
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Create Lead Modal */}
             {showModal && (
